@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MY PILOT — מכ״ם טיסות, XP וחנות</title>
+  <meta name="description" content="אפליקציית מכ״ם טיסות משוחקת: צבור XP, פתח חנות חינם ב-10,000 XP וחקור ציי מטוסים." />
+  <meta name="google-site-verification" content="REPLACE_WITH_YOUR_GSC_TOKEN" />
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: #0f1b2e;
+      --panel-2: #152540;
+      --text: #eef4ff;
+      --muted: #8ea6c8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --border: rgba(148, 163, 184, 0.2);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { font-weight: 800; letter-spacing: 0.04em; font-size: 1.05rem; }
+    .stats { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.9rem; }
+    .pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .free-banner {
+      background: linear-gradient(90deg, rgba(34,197,94,0.2), rgba(56,189,248,0.2));
+      border-bottom: 1px solid rgba(34,197,94,0.45);
+      padding: 8px 16px;
+      text-align: center;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .free-banner.active { display: block; }
+    main {
+      flex: 1;
+      padding: 14px 16px 84px;
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+    .radar-wrap {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 14px;
+    }
+    @media (max-width: 820px) {
+      .radar-wrap { grid-template-columns: 1fr; }
+    }
+    canvas#radarCanvas {
+      width: 100%;
+      height: 460px;
+      display: block;
+      background: radial-gradient(circle at center, #0c2238 0%, #06101c 75%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      cursor: crosshair;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    button {
+      background: var(--accent);
+      color: #04111d;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.danger {
+      background: #ef4444;
+      color: #fff;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      z-index: 20;
+    }
+    nav.bottom-nav button {
+      background: transparent;
+      color: var(--muted);
+      border-radius: 0;
+      padding: 11px 6px;
+      font-size: 0.85rem;
+    }
+    nav.bottom-nav button.active {
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      display: none;
+      z-index: 50;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">MY PILOT</div>
+    <div class="stats">
+      <div class="pill" id="xpPill">XP: 0</div>
+      <div class="pill" id="levelPill">רמה 1</div>
+      <div class="pill" id="timerPill">חנות חינם: כבוי</div>
+    </div>
+  </header>
+
+  <div class="free-banner" id="freeBanner">
+    חלון חנות חינם פעיל! כל הפריטים בחנות זמינים ב־0 XP — נותר: <strong id="freeCountdown">60:00</strong>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <main>
+    <section class="view active" id="view-radar">
+      <div class="radar-wrap">
+        <canvas id="radarCanvas" width="760" height="460"></canvas>
+        <div class="card">
+          <h3>פרטי טיסה</h3>
+          <p class="muted" id="selectedFlight">לחץ על מטוס במכ״ם כדי לצפות בפרטים ולצבור XP.</p>
+          <hr style="border-color: var(--border); opacity: 0.5;" />
+          <h3>פעולה מהירה</h3>
+          <p class="muted">כל זיהוי מטוס מעניק XP. ב־10,000 XP נפתח חלון חנות חינם לשעה.</p>
+          <button id="boostBtn" type="button">+2,500 XP (בדיקה)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-shop">
+      <h2>חנות</h2>
+      <div class="grid" id="shopGrid"></div>
+    </section>
+
+    <section class="view" id="view-xp">
+      <h2>התקדמות XP</h2>
+      <div class="card">
+        <p id="xpSummary"></p>
+        <p class="muted">יעד פתיחת חלון חנות חינם: 10,000 XP (מופעל אוטומטית פעם אחת לכל סף או איפוס).</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-fleet">
+      <h2>חברות תעופה וציי מטוסים</h2>
+      <div class="grid" id="fleetGrid"></div>
+    </section>
+
+    <section class="view" id="view-profile">
+      <h2>פרופיל</h2>
+      <div class="card">
+        <p id="profileStats"></p>
+        <button class="danger" id="resetBtn" type="button">אפס נתונים</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="ניווט ראשי">
+    <button type="button" data-view="radar" class="active">מכ״ם</button>
+    <button type="button" data-view="shop">חנות</button>
+    <button type="button" data-view="xp">XP</button>
+    <button type="button" data-view="fleet">חברות</button>
+    <button type="button" data-view="profile">פרופיל</button>
+  </nav>
+
+  <script>
+    const STORAGE_KEY = "my_pilot_state_v1";
+    const FREE_WINDOW_MS = 60 * 60 * 1000;
+
+    const SHOP_ITEMS = [
+      { id: "badge_pro", name: "תג ספוטר זהב", cost: 1500 },
+      { id: "radar_cyan", name: "סריקת מכ״ם טורקיז", cost: 3000 },
+      { id: "callsign_vip", name: "אות קריאה VIP", cost: 5000 },
+      { id: "hangar_max", name: "האנגר קברניט", cost: 8000 }
+    ];
+
+    const FLEET = [
+      { airline: "El Al", aircraft: "Boeing 787-9 Dreamliner", range: "14,140 ק״מ" },
+      { airline: "Lufthansa", aircraft: "Airbus A350-900", range: "15,000 ק״מ" },
+      { airline: "Emirates", aircraft: "Airbus A380-800", range: "14,800 ק״מ" },
+      { airline: "Delta", aircraft: "Airbus A330-900neo", range: "13,334 ק״מ" }
+    ];
+
+    const FLIGHTS = [
+      { callsign: "ELY001", type: "B789", x: 140, y: 120, vx: 0.45, vy: 0.2, xp: 350 },
+      { callsign: "DLH400", type: "A359", x: 560, y: 190, vx: -0.4, vy: 0.25, xp: 400 },
+      { callsign: "UAE202", type: "A388", x: 320, y: 340, vx: 0.35, vy: -0.3, xp: 500 },
+      { callsign: "DAL15",  type: "A339", x: 220, y: 260, vx: 0.3,  vy: -0.15, xp: 300 }
+    ];
+
+    function defaultState() {
+      return {
+        xp: 0,
+        owned: [],
+        spotted: 0,
+        freeShopUntil: 0,
+        freeShopTriggered: false
+      };
+    }
+
+    let state = loadState();
+    let selectedFlight = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function isFreeShopActive() {
+      return Date.now() < state.freeShopUntil;
+    }
+
+    function addXP(amount, reason) {
+      state.xp += amount;
+      if (state.xp >= 10000 && !state.freeShopTriggered) {
+        state.freeShopTriggered = true;
+        state.freeShopUntil = Date.now() + FREE_WINDOW_MS;
+        showToast("הגעת ל־10,000 XP! חלון חנות חינם נפתח לשעה!");
+      } else if (reason) {
+        showToast(`${reason} (+${amount} XP)`);
+      }
+      saveState();
+      renderUI();
+    }
+
+    function formatRemaining(ms) {
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function renderUI() {
+      const level = Math.floor(state.xp / 1000) + 1;
+      document.getElementById("xpPill").textContent = `XP: ${state.xp.toLocaleString("he-IL")}`;
+      document.getElementById("levelPill").textContent = `רמה ${level}`;
+
+      const freeActive = isFreeShopActive();
+      const rem = Math.max(0, state.freeShopUntil - Date.now());
+      document.getElementById("freeBanner").classList.toggle("active", freeActive);
+      document.getElementById("freeCountdown").textContent = formatRemaining(rem);
+      document.getElementById("timerPill").textContent = freeActive
+        ? `חנות חינם: ${formatRemaining(rem)}`
+        : "חנות חינם: כבוי";
+
+      document.getElementById("xpSummary").textContent =
+        `יש לך ${state.xp.toLocaleString("he-IL")} XP (רמה ${level}) וזיהית ${state.spotted} טיסות.`;
+      document.getElementById("profileStats").textContent =
+        `XP כולל: ${state.xp.toLocaleString("he-IL")} | פריטים בבעלות: ${state.owned.length} | טיסות שזוהו: ${state.spotted}`;
+
+      const shopGrid = document.getElementById("shopGrid");
+      shopGrid.innerHTML = "";
+      SHOP_ITEMS.forEach(item => {
+        const owned = state.owned.includes(item.id);
+        const price = freeActive ? 0 : item.cost;
+        const canBuy = !owned && state.xp >= price;
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <h3>${item.name}</h3>
+          <p class="muted">מחיר: ${freeActive ? "0 XP (חלון חינם)" : `${item.cost.toLocaleString("he-IL")} XP`}</p>
+          <button ${owned || !canBuy ? "disabled" : ""}>${owned ? "בבעלותך" : "רכוש"}</button>
+        `;
+        card.querySelector("button").addEventListener("click", () => {
+          if (!freeActive) state.xp -= item.cost;
+          state.owned.push(item.id);
+          saveState();
+          showToast(`נרכש: ${item.name}`);
+          renderUI();
+        });
+        shopGrid.appendChild(card);
+      });
+
+      const fleetGrid = document.getElementById("fleetGrid");
+      fleetGrid.innerHTML = "";
+      FLEET.forEach(f => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `<h3>${f.airline}</h3><p>${f.aircraft}</p><p class="muted">טווח: ${f.range}</p>`;
+        fleetGrid.appendChild(card);
+      });
+    }
+
+    // Navigation
+    document.querySelectorAll("nav.bottom-nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.view;
+        document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `view-${target}`));
+      });
+    });
+
+    document.getElementById("boostBtn").addEventListener("click", () => addXP(2500, "בונוס בדיקה"));
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      selectedFlight = null;
+      document.getElementById("selectedFlight").textContent = "לחץ על מטוס במכ״ם כדי לצפות בפרטים ולצבור XP.";
+      showToast("הנתונים אופסו");
+      renderUI();
+    });
+
+    // Canvas Radar
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+    let sweepAngle = 0;
+
+    canvas.addEventListener("click", e => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const sy = (e.clientY - rect.top) * (canvas.height / rect.height);
+      const hit = FLIGHTS.find(f => Math.hypot(f.x - sx, f.y - sy) < 26);
+      if (hit) {
+        selectedFlight = hit;
+        state.spotted += 1;
+        document.getElementById("selectedFlight").textContent =
+          `${hit.callsign} (${hit.type}) — זוהה!`;
+        addXP(hit.xp, `זיהוי ${hit.callsign}`);
+      }
+    });
+
+    function drawRadar() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= w; x += 60) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += 60) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Sweep
+      const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.48;
+      sweepAngle = (sweepAngle + 0.015) % (Math.PI * 2);
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.45)";
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(sweepAngle) * r, cy + Math.sin(sweepAngle) * r);
+      ctx.stroke();
+
+      // Flights
+      FLIGHTS.forEach(f => {
+        f.x += f.vx;
+        f.y += f.vy;
+        if (f.x < 30 || f.x > w - 30) f.vx *= -1;
+        if (f.y < 30 || f.y > h - 30) f.vy *= -1;
+
+        const isSel = selectedFlight && selectedFlight.callsign === f.callsign;
+        ctx.fillStyle =
